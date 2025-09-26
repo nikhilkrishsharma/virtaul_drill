@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Full Interactive Earthquake Drill Simulator</title>
+<style>
+  :root{
+    --bg:#eef6fb;
+    --card:#fff;
+    --primary:#0b74de;
+    --success:#27ae60;
+    --danger:#e74c3c;
+    --muted:#6b7280;
+  }
+  html,body{height:100%;margin:0;font-family:Inter, "Segoe UI", Roboto, Arial; background:var(--bg); color:#0f1724}
+  .wrap{max-width:980px;margin:18px auto;padding:18px;}
+  header{display:flex;align-items:center;gap:16px}
+  h1{margin:0;font-size:20px}
+  small{color:var(--muted)}
+  .card{background:var(--card);border-radius:12px;padding:16px;box-shadow:0 6px 24px rgba(15,23,36,0.06);margin-top:12px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  select,input[type="range"]{padding:8px;border-radius:8px;border:1px solid #e6eef6}
+  button{background:var(--primary);color:#fff;border:none;padding:10px 14px;border-radius:8px;cursor:pointer}
+  button.secondary{background:#ffffff;border:1px solid #e6eef6;color:#0f1724}
+  .row{display:flex;gap:12px;align-items:center}
+  .center{display:flex;justify-content:center;align-items:center}
+  #sim-area{height:340px;margin-top:12px;position:relative;overflow:hidden;border-radius:10px;background:linear-gradient(180deg,#f8fafc,#e6f0fb);display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #room-scene{width:88%;max-width:720px;text-align:left;position:relative;padding:16px}
+  .panel{padding:12px;border-radius:10px;background:linear-gradient(180deg,#ffffff,#f6fbff);border:1px solid #e6eef6}
+  .instructions{font-weight:600;margin:6px 0 14px}
+  .svgs{display:flex;gap:12px;align-items:center;margin-top:8px}
+  .svgbox{width:120px;height:120px;border-radius:8px;background:#fff;border:1px dashed #e6eef6;display:flex;align-items:center;justify-content:center;flex-direction:column;padding:8px}
+  .svgbox svg{width:80px;height:60px}
+  .choices{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .choice-btn{padding:10px;border-radius:10px;border:1px solid #e6eef6;background:#fff;text-align:left}
+  .choice-btn.correct{background:linear-gradient(90deg,#e6fbf0,#d1f6e6);border-color:#c0f0d7}
+  .choice-btn.wrong{background:linear-gradient(90deg,#ffecec,#ffd6d6);border-color:#f3b3b3}
+  #timer{font-weight:700;color:var(--danger);}
+  .progressbar{height:10px;background:#eee;border-radius:6px;width:100%;overflow:hidden}
+  .progressbar > i{display:block;height:100%;background:linear-gradient(90deg,var(--primary),#66a9ff);width:0%}
+  .flash{position:absolute;inset:0;pointer-events:none;background:rgba(255,230,50,0);transition:background 120ms}
+  .flash.on{background:rgba(255,230,50,0.45)}
+  footer{font-size:12px;color:var(--muted);margin-top:10px}
+  .hidden{display:none}
+  .score-badge{padding:8px;border-radius:8px;background:#f4f8ff;border:1px solid #e6eef6;display:inline-block;margin-left:8px}
+  .checklist{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .check-item{padding:8px 10px;border-radius:8px;background:#fff;border:1px solid #e6eef6}
+  .history{margin-top:8px;font-size:13px;color:var(--muted)}
+  /* responsive */
+  @media (max-width:720px){
+    .svgs{flex-wrap:wrap}
+    .svgbox{width:44%;height:110px}
+    #sim-area{height:520px}
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Interactive Earthquake Drill Simulator</h1>
+        <small>Realistic simulation · narration · vibration · scenarios · feedback</small>
+      </div>
+      <div style="margin-left:auto" class="row">
+        <select id="difficulty">
+          <option value="easy">Easy (kids)</option>
+          <option value="normal" selected>Normal</option>
+          <option value="hard">Hard (timed)</option>
+        </select>
+        <select id="scenario-select">
+          <option value="random">Random scenario</option>
+          <option value="home">Home</option>
+          <option value="classroom">Classroom</option>
+          <option value="office">Office</option>
+          <option value="outdoor">Outdoor</option>
+        </select>
+        <button id="startBtn">Start Drill</button>
+        <button id="resetHistory" class="secondary">Clear History</button>
+      </div>
+    </header>
+
+    <div class="card" id="sim-area" aria-live="polite">
+      <div id="room-scene" class="panel">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <div class="instructions" id="instructionTitle">Press Start to begin.</div>
+            <div style="font-size:13px;color:var(--muted)">Scenario: <strong id="scenarioLabel">—</strong> <span class="score-badge">Score: <span id="liveScore">0</span></span></div>
+          </div>
+          <div style="min-width:220px;text-align:right">
+            <div class="progressbar" aria-hidden><i id="progressFill"></i></div>
+            <div style="margin-top:8px"><span id="timerLabel"> </span> <span id="timer" style="font-weight:700;"></span></div>
+          </div>
+        </div>
+
+        <div id="contentArea" style="margin-top:12px">
+          <!-- illustrations + question area -->
+          <div id="visuals" class="svgs" aria-hidden>
+            <div class="svgbox" id="svgDrop">
+              <!-- Drop SVG -->
+              <svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg"><circle cx="22" cy="10" r="6" fill="#0b74de"/><rect x="12" y="20" width="20" height="6" rx="3" fill="#0b74de"/><path d="M50 35c0 12-10 22-22 22s-22-10-22-22" stroke="#0b74de" stroke-width="3" fill="none"/></svg>
+              <div style="font-size:12px;margin-top:6px">DROP</div>
+            </div>
+            <div class="svgbox" id="svgCover">
+              <!-- Cover SVG -->
+              <svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg"><rect x="45" y="30" width="30" height="22" rx="6" fill="#0b74de"/><circle cx="60" cy="12" r="6" fill="#0b74de"/><path d="M10 55c10-8 26-12 40-12s30 4 44 12" stroke="#0b74de" stroke-width="3" fill="none"/></svg>
+              <div style="font-size:12px;margin-top:6px">COVER</div>
+            </div>
+            <div class="svgbox" id="svgHold">
+              <!-- Hold SVG -->
+              <svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg"><circle cx="60" cy="12" r="6" fill="#0b74de"/><path d="M40 40c6-4 18-6 30 0" stroke="#0b74de" stroke-width="3" fill="none"/><rect x="42" y="46" width="36" height="8" rx="3" fill="#0b74de"/></svg>
+              <div style="font-size:12px;margin-top:6px">HOLD ON</div>
+            </div>
+          </div>
+
+          <div id="questionArea" style="margin-top:12px"></div>
+        </div>
+
+        <div class="flash" id="flashLayer" aria-hidden></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><strong>Checklist</strong> <small style="color:var(--muted)">— Items you should have ready</small></div>
+        <div><small class="score-badge">Saved progress: <span id="historyCount">0</span></small></div>
+      </div>
+      <div class="checklist" id="checklist">
+        <div class="check-item"><input type="checkbox" id="c1"> First-aid kit</div>
+        <div class="check-item"><input type="checkbox" id="c2"> Torch / flashlight</div>
+        <div class="check-item"><input type="checkbox" id="c3"> Battery phone charge</div>
+        <div class="check-item"><input type="checkbox" id="c4"> Waters (2+ days)</div>
+        <div class="check-item"><input type="checkbox" id="c5"> Family contact list</div>
+      </div>
+      <div class="history" id="feedbackArea"></div>
+    </div>
+
+    <footer>
+      <div>Tip: For best experience allow microphone/speech synthesis and use on a device with vibration support for haptics.</div>
+    </footer>
+  </div>
+
+<script>
+(function(){
+  // ---------- Utilities ----------
+  function $(id){return document.getElementById(id)}
+  const startBtn = $('startBtn'), scenarioSelect = $('scenario-select'), difficulty = $('difficulty');
+  const instructionTitle = $('instructionTitle'), scenarioLabel = $('scenarioLabel'), questionArea = $('questionArea');
+  const progressFill = $('progressFill'), liveScore = $('liveScore'), timerLabel = $('timerLabel'), timerEl = $('timer'), flashLayer = $('flashLayer');
+  const historyCount = $('historyCount'), feedbackArea = $('feedbackArea'), checklist = $('checklist');
+
+  // Game data: randomized scenarios with contextual variant texts
+  const scenarios = {
+    home: {
+      label: 'Home (living room)',
+      intro: 'You are at home in the living room. Hanging lights and shelves are nearby.',
+      hazards: ['tall bookshelf','glass items on shelf','hanging lights']
+    },
+    classroom: {
+      label: 'Classroom',
+      intro: 'You are in a classroom. There are desks, a whiteboard, and windows.',
+      hazards: ['heavy cupboards','ceiling lights','projector']
+    },
+    office: {
+      label: 'Office',
+      intro: 'You are in an office with monitors and filing cabinets.',
+      hazards: ['monitors','tall cabinets','coffee mugs']
+    },
+    outdoor: {
+      label: 'Outdoor (park/street)',
+      intro: 'You are outside near trees and streetlights.',
+      hazards: ['falling tree branches','street lamps','glass']
+    }
+  };
+
+  // Training steps as dynamic questions (will pick based on scenario)
+  function buildQuestionsForScenario(s){
+    // returns an array of objects: {question, choices[], correct, explain, timeLimit(optional)}
+    return [
+      {
+        question: `⚠️ The ground starts shaking! What’s the first thing to do in ${s.label}?`,
+        choices: ['Run outside immediately','Stay calm and DROP to the ground','Stand near windows to see damage'],
+        correct: 1,
+        explain: 'Drop, Cover, and Hold On is the recommended immediate action. Running outside during the shaking increases risk from falling debris.',
+        timeLimit: difficulty.value === 'hard' ? 6 : 12
+      },
+      {
+        question: `🛡️ Choose the best cover in this setting:`,
+        choices: determineCoverChoices(s),
+        correct: 0, // first option will be the correct safe cover
+        explain: 'Take cover under a sturdy table or desk near an interior wall whenever possible.'
+      },
+      {
+        question: '🙆‍♂️ While under cover, what must you do until shaking stops?',
+        choices: ['Hold on to the furniture and protect your head/neck','Leave as quickly as possible','Stand up to see what happens'],
+        correct: 0,
+        explain: 'Hold on to the furniture to keep cover in place and protect your head/neck.'
+      },
+      {
+        question: '🚪 After shaking stops, which is safest?',
+        choices: ['Use elevators to exit quickly','Move carefully to an open area away from buildings/wires','Return inside to collect belongings'],
+        correct: 1,
+        explain: 'Move carefully to an open area — aftershocks and falling debris can make buildings unsafe.'
+      },
+      {
+        question: '📞 After you reach a safe area, what should you do?',
+        choices: ['Call emergency services immediately (if needed) and family contacts','Post immediately on social media','Go back inside without checking for damage'],
+        correct: 0,
+        explain: 'Call emergency services if injured or in danger, otherwise use your family plan to inform loved ones of your safety.'
+      }
+    ];
+  }
+
+  function determineCoverChoices(s){
+    // Put correct choice first, then add plausible wrong choices
+    const correct = 'Take cover under a sturdy desk or table';
+    let others = [
+      'Stand next to a window to watch outside',
+      'Run toward the door immediately',
+      'Hide under a flimsy shelf'
+    ];
+    // shuffle and ensure correct is first in returned choices with wrong options following
+    shuffleArray(others);
+    return [correct, others[0], others[1]];
+  }
+
+  function pickScenario(){
+    const choice = scenarioSelect.value;
+    if(choice === 'random'){
+      const keys = Object.keys(scenarios);
+      return scenarios[keys[Math.floor(Math.random()*keys.length)]];
+    }
+    return scenarios[choice];
+  }
+
+  // shuffle helper
+  function shuffleArray(a){
+    for(let i=a.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [a[i],a[j]]=[a[j],a[i]];
+    }
+    return a;
+  }
+
+  // ---------- WebAudio for alarm + rumble ----------
+  const audioCtx = (typeof AudioContext !== 'undefined') ? new AudioContext() : null;
+  function playAlarm(duration=1200){
+    if(!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type='sine'; o.frequency.setValueAtTime(880, now);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(0.12, now+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + duration/1000);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(now); o.stop(now + duration/1000);
+  }
+
+  // Rumble: low-frequency noise via oscillator + random LFO for realism
+  function playRumble(ms=1200){
+    if(!audioCtx) return;
+    const now=audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type='sawtooth';
+    o.frequency.setValueAtTime(60, now);
+    g.gain.setValueAtTime(0.02, now);
+    o.connect(g); g.connect(audioCtx.destination);
+
+    // quick LFO for wobble
+    const lfo = audioCtx.createOscillator();
+    const lfoGain = audioCtx.createGain();
+    lfo.frequency.value = 2.5;
+    lfoGain.gain.value = 40;
+    lfo.connect(lfoGain);
+    lfoGain.connect(o.frequency);
+
+    lfo.start(now); o.start(now);
+    setTimeout(()=>{
+      try{ o.stop(); lfo.stop(); } catch(e){}
+    }, ms);
+  }
+
+  // Speech (instructions)
+  function speak(text){
+    if(!('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 1.0;
+    // choose a voice if available
+    const voices = window.speechSynthesis.getVoices();
+    if(voices && voices.length) u.voice = voices[0];
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }
+
+  // Flash / flashlight effect
+  function flashOn(ms=400){
+    flashLayer.classList.add('on');
+    setTimeout(()=>flashLayer.classList.remove('on'), ms);
+  }
+
+  // shake CSS by toggling class
+  function shortShake(times=1){
+    const box = $('sim-area');
+    // apply animation in small bursts
+    box.classList.add('shake');
+    setTimeout(()=>box.classList.remove('shake'), 700);
+  }
+
+  // Save / load history
+  function saveResult(obj){
+    try{
+      const key = 'earthquakeDrill_history_v1';
+      const raw = localStorage.getItem(key);
+      const arr = raw ? JSON.parse(raw) : [];
+      arr.push(obj);
+      localStorage.setItem(key, JSON.stringify(arr.slice(-50))); // keep last 50
+      updateHistoryDisplay();
+    } catch(e){}
+  }
+  function updateHistoryDisplay(){
+    try{
+      const key = 'earthquakeDrill_history_v1';
+      const raw = localStorage.getItem(key);
+      const arr = raw ? JSON.parse(raw) : [];
+      historyCount.textContent = arr.length;
+      if(arr.length){
+        feedbackArea.innerHTML = '<strong>Recent attempts:</strong><br>' + arr.slice(-5).reverse().map(it=>`${new Date(it.t).toLocaleString()}: Score ${it.score}/${it.total} (${it.scenario})`).join('<br>');
+      } else {
+        feedbackArea.innerHTML = '<strong>No saved attempts yet.</strong>';
+      }
+    } catch(e){}
+  }
+
+  // ---------- Main drill flow ----------
+  let currentQuestions = [], currentScenario = null, stepIndex=0, score=0, timerInterval=null, remainingTime=0;
+
+  startBtn.addEventListener('click', async ()=>{
+    // resume audio context on user gesture (required on some browsers)
+    try{ if(audioCtx && audioCtx.state === 'suspended') await audioCtx.resume(); } catch(e){}
+    startDrill();
+  });
+
+  $('resetHistory').addEventListener('click', ()=>{
+    localStorage.removeItem('earthquakeDrill_history_v1');
+    updateHistoryDisplay();
+  });
+
+  function startDrill(){
+    currentScenario = pickScenario();
+    scenarioLabel.textContent = currentScenario.label;
+    instructionTitle.textContent = currentScenario.intro;
+    currentQuestions = buildQuestionsForScenario(currentScenario);
+    shuffleArray(currentQuestions); // randomize order slightly for repetition
+    stepIndex = 0; score = 0;
+    liveScore.textContent = score;
+    progressFill.style.width = '0%';
+    $('questionArea').innerHTML = '';
+    // short countdown then main quake
+    showCountdownThenQuake();
+  }
+
+  function showCountdownThenQuake(){
+    instructionTitle.textContent = 'Brace yourself — simulation starting in 3...';
+    speak('Get ready. Drill starting in three. Three. Two. One.');
+    let c=3;
+    const countdown = setInterval(()=>{
+      instructionTitle.textContent = `Brace yourself — starting in ${c}...`;
+      c--;
+      if(c<0){
+        clearInterval(countdown);
+        runQuakeSequence();
+      }
+    },700);
+  }
+
+  function runQuakeSequence(){
+    // main quake: rumble, alarm, flash, vibration, short shake, then present first question
+    instructionTitle.textContent = 'Earthquake! DROP, COVER & HOLD ON';
+    speak('Earthquake has started. Drop. Cover. Hold On.');
+    // sounds & haptics
+    playAlarm(1400); playRumble(1500); flashOn(600); shortShake(); if(navigator.vibrate) navigator.vibrate([400,150,300]);
+    // show short visual cue then present first question after 1200ms
+    setTimeout(()=>presentQuestion(), 1400);
+
+    // schedule a smaller aftershock later (random 4-10s)
+    const after = 4000 + Math.floor(Math.random()*5000);
+    setTimeout(()=>{ triggerAftershock(); }, after);
+  }
+
+  function triggerAftershock(){
+    // smaller rumble + flash + voice
+    speak('Aftershock!');
+    playRumble(800); flashOn(400); shortShake(); if(navigator.vibrate) navigator.vibrate([200,100,200]);
+  }
+
+  function presentQuestion(){
+    if(stepIndex >= currentQuestions.length){
+      endDrill();
+      return;
+    }
+    const q = currentQuestions[stepIndex];
+    // update UI
+    instructionTitle.textContent = q.question;
+    // show hazard hints based on scenario
+    const hazardHint = `Nearby hazards: ${currentScenario.hazards.join(', ')}`;
+    $('questionArea').innerHTML = `<div style="font-size:13px;color:var(--muted);margin-bottom:8px">${hazardHint}</div>`;
+
+    // choices area
+    const cdiv = document.createElement('div');
+    cdiv.className = 'panel';
+    cdiv.style.padding = '12px';
+    cdiv.innerHTML = `<div style="font-weight:700">${q.question}</div>`;
+    const choicesWrap = document.createElement('div');
+    choicesWrap.className = 'choices';
+    q.choices.forEach((choiceText, idx)=>{
+      const btn = document.createElement('button');
+      btn.className = 'choice-btn';
+      btn.textContent = choiceText;
+      btn.style.cursor='pointer';
+      btn.addEventListener('click', ()=>handleChoice(btn, idx, q));
+      choicesWrap.appendChild(btn);
+    });
+    cdiv.appendChild(choicesWrap);
+    $('questionArea').appendChild(cdiv);
+
+    // progress and timer
+    progressFill.style.width = `${Math.round((stepIndex/currentQuestions.length)*100)}%`;
+    liveScore.textContent = score;
+
+    // speak the question (narration)
+    speak(q.question);
+
+    // start timer if q.timeLimit defined or difficulty hard
+    clearTimer();
+    const baseTime = q.timeLimit || (difficulty.value === 'hard' ? 8 : 20);
+    remainingTime = baseTime;
+    timerLabel.textContent = 'Time left';
+    setTimerDisplay(remainingTime);
+    timerInterval = setInterval(()=>{
+      remainingTime--;
+      setTimerDisplay(remainingTime);
+      if(remainingTime <= 0){
+        clearTimer();
+        // auto wrong: show consequence
+        showConsequence(null, q, 'timeout');
+      }
+    },1000);
+  }
+
+  function setTimerDisplay(t){
+    timerEl.textContent = t>0 ? `${t}s` : '';
+    // subtle color change if low time
+    timerEl.style.color = (t<=3 && t>0) ? 'var(--danger)' : '#000';
+  }
+
+  function clearTimer(){
+    if(timerInterval) { clearInterval(timerInterval); timerInterval=null; }
+    timerEl.textContent = '';
+  }
+
+  function handleChoice(btn, selectedIndex, q){
+    clearTimer();
+    // disable other buttons to prevent double clicks
+    const bs = btn.parentElement.querySelectorAll('button');
+    bs.forEach(b=>b.disabled=true);
+
+    const isCorrect = selectedIndex === q.correct;
+    if(isCorrect){
+      btn.classList.add('correct');
+      score++;
+      liveScore.textContent = score;
+      // small success effect
+      playSuccessTone();
+      speak('Correct');
+    } else {
+      btn.classList.add('wrong');
+      playFailTone();
+      speak('Incorrect');
+    }
+
+    // show explanation and consequence (if wrong)
+    setTimeout(()=>{
+      showConsequence(btn, q, isCorrect ? 'correct' : 'wrong');
+    }, 800);
+  }
+
+  function showConsequence(btn, q, result){
+    // explanation block
+    const explainDiv = document.createElement('div');
+    explainDiv.style.marginTop='10px';
+    explainDiv.style.padding='10px';
+    explainDiv.style.borderRadius='8px';
+    explainDiv.style.background='#fbfdff';
+    explainDiv.style.border='1px solid #e6eef6';
+    explainDiv.innerHTML = `<div style="font-weight:700">${ result === 'correct' ? 'Good choice' : 'Consequence' }</div><div style="color:var(--muted);margin-top:6px">${q.explain}</div>`;
+    $('questionArea').appendChild(explainDiv);
+
+    // if wrong or timeout, show short negative consequence message
+    if(result === 'wrong' || result === 'timeout'){
+      const cons = document.createElement('div');
+      cons.style.marginTop='8px';
+      cons.style.padding='10px';
+      cons.style.borderRadius='8px';
+      cons.style.background='#fff6f6';
+      cons.style.border='1px solid #ffd6d6';
+      cons.innerHTML = `<div style="font-weight:700;color:var(--danger)">Result: Unsafe action</div><div style="color:var(--muted);margin-top:6px">${ consequenceText(q) }</div>`;
+      $('questionArea').appendChild(cons);
+      // play minor rumble/flash to reinforce negative consequence
+      playRumble(600); flashOn(300); if(navigator.vibrate) navigator.vibrate([200,100]);
+    } else {
+      // positive feedback visual
+      const ok = document.createElement('div');
+      ok.style.marginTop='8px';
+      ok.style.padding='10px';
+      ok.style.borderRadius='8px';
+      ok.style.background='#f4fffb';
+      ok.style.border='1px solid #e6f6ee';
+      ok.innerHTML = `<div style="font-weight:700;color:var(--success)">Safe action</div><div style="color:var(--muted);margin-top:6px">Well done — good decision during shaking.</div>`;
+      $('questionArea').appendChild(ok);
+    }
+
+    // proceed to next step after short delay
+    setTimeout(()=>{
+      stepIndex++;
+      presentQuestion();
+    }, 1600);
+  }
+
+  function consequenceText(q){
+    // gentle message to explain what might happen for choosing wrong
+    return 'Choosing wrong increases risk of injury — falling objects, broken glass, or being trapped. Correct actions greatly reduce harm.';
+  }
+
+  // success/fail tones
+  function playSuccessTone(){
+    if(!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const o = audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type='sine'; o.frequency.setValueAtTime(880, now);
+    g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.08, now+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now+0.2);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(now); o.stop(now+0.22);
+  }
+  function playFailTone(){
+    if(!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const o = audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type='square'; o.frequency.setValueAtTime(220, now);
+    g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.12, now+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now+0.5);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(now); o.stop(now+0.4);
+  }
+
+  function endDrill(){
+    clearTimer();
+    progressFill.style.width = '100%';
+    instructionTitle.textContent = 'Drill complete — review your score and feedback';
+    speak(`Drill complete. Your score is ${score} out of ${currentQuestions.length}`);
+    const total = currentQuestions.length;
+    // Save result to localStorage
+    saveResult({t:Date.now(), score, total, scenario: currentScenario.label});
+    // show summary & checklist hints
+    $('questionArea').innerHTML = `<div style="padding:12px"><h3>Your Score: ${score} / ${total}</h3>
+      <div style="color:var(--muted);margin-top:8px">Feedback: ${generateFeedback(score,total)}</div>
+      <div style="margin-top:12px"><button onclick="window.location.reload()">Restart</button> <button onclick="downloadSummary()">Export Summary</button></div>
+    </div>`;
+    updateHistoryDisplay();
+  }
+
+  function generateFeedback(score, total){
+    const pct = (score/total)*100;
+    if(pct === 100) return 'Excellent — you followed best safety practices. Consider teaching others.';
+    if(pct >= 70) return 'Good job — one or two improvements needed.';
+    if(pct >= 40) return 'Fair — review the steps again and practice Drop, Cover, Hold.';
+    return 'Needs improvement — repeat the drill and review the checklist.';
+  }
+
+  // export summary as text file
+  function downloadSummary(){
+    const content = `Earthquake Drill Summary\nDate: ${new Date().toLocaleString()}\nScenario: ${currentScenario.label}\nScore: ${score}/${currentQuestions.length}\nChecklist: ${getChecklist()}\n`;
+    const blob = new Blob([content], {type:'text/plain'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'drill-summary.txt'; a.click(); URL.revokeObjectURL(url);
+  }
+
+  function getChecklist(){
+    const checks = Array.from(checklist.querySelectorAll('input')).map((cb,i)=> cb.checked ? (i+1) : null).filter(Boolean);
+    return checks.length ? 'Items checked: ' + checks.length : 'No items checked';
+  }
+
+  // initialize history and checklist
+  updateHistoryDisplay();
+
+  // Expose a couple of actions to global so inline button (restart) uses them
+  window.downloadSummary = downloadSummary;
+
+  // Accessibility: keyboard support
+  document.addEventListener('keydown', (e)=>{
+    if(e.key === 'r'){ startDrill(); }
+  });
+
+})();
+</script>
+</body>
+</html>
